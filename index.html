@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NYC Subway PM2.5 Hotspot Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800;900&family=Barlow+Condensed:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --navy:#0b2545;--navy-l:#13315c;--navy-mid:#0f2d52;
+  --blue:#0039a6;--blue-l:#1a6dcc;
+  --panel:rgba(11,37,69,0.94);--card:#132e52;--border:#1e4a7a;
+  --red:#ee352e;--orange:#ff6319;--yellow:#fccc0a;--green:#00933c;
+  --red-bg:rgba(238,53,46,0.12);--orange-bg:rgba(255,99,25,0.12);
+  --yellow-bg:rgba(252,204,10,0.12);--green-bg:rgba(0,147,60,0.12);
+  --red-bdr:rgba(238,53,46,0.35);--orange-bdr:rgba(255,99,25,0.35);
+  --yellow-bdr:rgba(252,204,10,0.35);--green-bdr:rgba(0,147,60,0.35);
+  --t1:#f0f4fa;--t2:#8ab4e0;--t3:#4a7aaa;--white:#fff
+}
+body{font-family:'Barlow',sans-serif;background:var(--navy);color:var(--t1);overflow:hidden;height:100vh}
+#map{position:absolute;top:0;left:0;right:0;bottom:0;z-index:1}
+
+.hdr{position:fixed;top:0;left:0;right:0;z-index:1000;background:linear-gradient(180deg,rgba(11,37,69,.97),rgba(11,37,69,.85) 60%,transparent);padding:14px 24px 36px;pointer-events:none}
+.hdr>*{pointer-events:auto}
+.hdr-top{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.hdr-left{display:flex;align-items:center;gap:14px}
+.badge{background:var(--blue);color:#fff;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:13px;letter-spacing:.05em;padding:6px 12px;border-radius:4px;text-transform:uppercase}
+.hdr-title{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:700;color:var(--white)}
+.hdr-title span{color:var(--red)}
+.hdr-sub{font-size:11px;color:var(--t2);margin-top:2px}
+.hdr-stats{display:flex;gap:10px}
+.pill{background:var(--card);border:1px solid var(--border);border-radius:5px;padding:5px 11px;font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--t2);display:flex;align-items:center;gap:5px}
+.pill .v{color:var(--white);font-weight:600}
+.pill .v.d{color:var(--red)}
+
+.leg{position:fixed;bottom:24px;left:24px;z-index:1000;background:var(--panel);backdrop-filter:blur(16px);border:1px solid var(--border);border-radius:8px;padding:16px 18px;min-width:210px}
+.leg-t{font-family:'Barlow Condensed',sans-serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:var(--t2);margin-bottom:12px}
+.leg-i{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:12.5px;font-weight:500;color:var(--t2);cursor:pointer;transition:opacity .2s}
+.leg-i:hover{opacity:.7}.leg-i.dim{opacity:.2}
+.leg-c{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(255,255,255,.2);flex-shrink:0}
+.leg-c.red{background:var(--red);box-shadow:0 0 10px rgba(238,53,46,.5)}
+.leg-c.orange{background:var(--orange);box-shadow:0 0 8px rgba(255,99,25,.4)}
+.leg-c.yellow{background:var(--yellow);box-shadow:0 0 6px rgba(252,204,10,.3)}
+.leg-c.green{background:var(--green);box-shadow:0 0 6px rgba(0,147,60,.3)}
+.leg-s{font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--white);font-size:11px;min-width:36px}
+.leg-epa{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:10.5px;color:var(--t3);line-height:1.7}
+.leg-epa strong{color:var(--t2);font-family:'JetBrains Mono',monospace;font-weight:600}
+
+.ip{position:fixed;top:80px;right:24px;z-index:1000;background:var(--panel);backdrop-filter:blur(16px);border:1px solid var(--border);border-radius:10px;padding:22px;width:330px;max-height:calc(100vh - 120px);overflow-y:auto;transition:transform .35s cubic-bezier(.16,1,.3,1),opacity .3s}
+.ip.hide{transform:translateX(370px);opacity:0;pointer-events:none}
+.ip-x{position:absolute;top:12px;right:12px;background:none;border:none;color:var(--t3);cursor:pointer;font-size:20px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:5px;transition:all .15s}
+.ip-x:hover{background:var(--card);color:var(--white)}
+.ip-name{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:700;margin-bottom:3px;padding-right:32px;line-height:1.2;color:var(--white)}
+.ip-lines{font-size:12px;color:var(--t2);margin-bottom:16px;font-family:'JetBrains Mono',monospace;font-weight:500}
+.ip-sb{display:flex;align-items:center;gap:12px;margin-bottom:16px;padding:12px 14px;border-radius:8px}
+.ip-sb.red{background:var(--red-bg);border:1px solid var(--red-bdr)}
+.ip-sb.orange{background:var(--orange-bg);border:1px solid var(--orange-bdr)}
+.ip-sb.yellow{background:var(--yellow-bg);border:1px solid var(--yellow-bdr)}
+.ip-sb.green{background:var(--green-bg);border:1px solid var(--green-bdr)}
+.ip-sn{font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:800;line-height:1}
+.ip-sn.red{color:var(--red)}.ip-sn.orange{color:var(--orange)}.ip-sn.yellow{color:var(--yellow)}.ip-sn.green{color:var(--green)}
+.ip-sl{font-size:11px;color:var(--t2);text-transform:uppercase;letter-spacing:.06em;font-weight:500;line-height:1.3}
+.ip-sl strong{display:block;font-size:14px;color:var(--white);text-transform:none;letter-spacing:0;font-weight:700}
+.ip-pm{font-family:'JetBrains Mono',monospace;font-size:12.5px;padding:10px 14px;background:var(--card);border:1px solid var(--border);border-radius:7px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+.ip-pm .pl{color:var(--t2);font-size:11px}.ip-pm .pv{color:var(--white);font-weight:700}
+.ip-em{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--red);font-weight:600;margin-bottom:16px;padding-left:14px}
+.ip-ft{font-family:'Barlow Condensed',sans-serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:var(--t2);margin-bottom:10px;margin-top:4px}
+.ip-fr{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(30,74,122,.4);font-size:12.5px}
+.ip-fr:last-child{border-bottom:none}
+.ip-fn{color:var(--t2);flex:1;font-weight:500}
+.ip-fd{color:var(--t3);font-size:10px;max-width:120px;text-align:right;margin-right:8px}
+.fb{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:12px;width:26px;height:26px;border-radius:5px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.fb.s0{background:rgba(0,147,60,.18);color:var(--green)}
+.fb.s1{background:rgba(252,204,10,.18);color:var(--yellow)}
+.fb.s2{background:rgba(238,53,46,.18);color:var(--red)}
+.ip-note{margin-top:16px;padding:12px 14px;background:rgba(0,57,166,.1);border:1px solid rgba(0,57,166,.25);border-radius:7px;font-size:11.5px;color:var(--t2);line-height:1.6}
+
+.leaflet-popup-content-wrapper{background:rgba(11,37,69,.96)!important;border:1px solid var(--border)!important;border-radius:8px!important;color:var(--white)!important;box-shadow:0 8px 32px rgba(0,0,0,.4)!important}
+.leaflet-popup-tip{background:rgba(11,37,69,.96)!important;border:1px solid var(--border)!important}
+.leaflet-popup-content{margin:10px 14px!important;font-family:'Barlow',sans-serif!important;font-size:13px!important}
+.pn{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:15px;margin-bottom:2px}
+.pm{font-size:11px;color:var(--t2);font-family:'JetBrains Mono',monospace}
+.ph{font-size:10px;color:var(--t3);margin-top:5px;font-style:italic}
+
+@keyframes pr{0%,100%{box-shadow:0 0 6px 3px rgba(238,53,46,.5),inset 0 0 4px rgba(255,255,255,.15)}50%{box-shadow:0 0 16px 8px rgba(238,53,46,.25),inset 0 0 4px rgba(255,255,255,.15)}}
+@keyframes po{0%,100%{box-shadow:0 0 4px 2px rgba(255,99,25,.4),inset 0 0 3px rgba(255,255,255,.1)}50%{box-shadow:0 0 12px 5px rgba(255,99,25,.2),inset 0 0 3px rgba(255,255,255,.1)}}
+.md{border-radius:50%;cursor:pointer;transition:transform .15s;border:2.5px solid rgba(255,255,255,.3)}
+.md:hover{transform:scale(1.35)!important;z-index:9999!important;border-color:rgba(255,255,255,.6)}
+.md.tr{animation:pr 2.2s ease-in-out infinite}.md.to{animation:po 2.8s ease-in-out infinite}
+
+.fbar{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:1000;display:flex;gap:4px;background:var(--panel);backdrop-filter:blur(16px);border:1px solid var(--border);border-radius:8px;padding:5px}
+.fb2{background:transparent;border:1px solid transparent;color:var(--t2);font-family:'Barlow',sans-serif;font-size:11.5px;font-weight:600;padding:7px 14px;border-radius:5px;cursor:pointer;transition:all .15s;white-space:nowrap}
+.fb2:hover{background:var(--card)}.fb2.act{background:var(--blue);color:var(--white)}
+
+.srch{position:relative}
+.srch input{background:var(--card);border:1px solid var(--border);border-radius:5px;padding:6px 10px;font-family:'Barlow',sans-serif;font-size:12px;color:var(--t1);width:180px;outline:none}
+.srch input::placeholder{color:var(--t3)}
+.srch input:focus{border-color:var(--blue)}
+.srch-res{position:absolute;top:100%;left:0;right:0;background:var(--panel);border:1px solid var(--border);border-radius:0 0 6px 6px;max-height:200px;overflow-y:auto;display:none;z-index:2000}
+.srch-res.show{display:block}
+.srch-opt{padding:8px 10px;font-size:12px;color:var(--t1);cursor:pointer;border-bottom:1px solid rgba(30,74,122,.3)}
+.srch-opt:hover{background:var(--card)}
+.srch-opt .so-ln{font-size:10px;color:var(--t3);font-family:'JetBrains Mono',monospace}
+
+.src{position:fixed;bottom:24px;right:24px;z-index:1000;font-size:9px;color:var(--t3);text-align:right;line-height:1.7;background:rgba(11,37,69,.8);padding:6px 10px;border-radius:4px;border:1px solid rgba(30,74,122,.3)}
+
+.ip::-webkit-scrollbar{width:4px}.ip::-webkit-scrollbar-track{background:transparent}.ip::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+@media(max-width:768px){
+  .hdr-stats{display:none}.ip{width:calc(100vw - 32px);right:16px;top:auto;bottom:16px;max-height:55vh}
+  .leg{bottom:auto;top:68px;left:12px;padding:12px 14px;min-width:170px}.fbar{bottom:72px}.src{display:none}.hdr-title{font-size:18px}
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="hdr">
+  <div class="hdr-top">
+    <div class="hdr-left">
+      <div class="badge">PM2.5 Research</div>
+      <div>
+        <div class="hdr-title">NYC Subway <span>Air Quality</span> Hotspot Map</div>
+        <div class="hdr-sub">Risk framework: Azad et al. 2023, Luglio et al. 2022, Vilcassim et al. 2014, Azad et al. 2024</div>
+      </div>
+    </div>
+    <div class="hdr-stats">
+      <div class="srch">
+        <input type="text" id="srchIn" placeholder="Search station..." autocomplete="off" oninput="doSearch(this.value)" onfocus="doSearch(this.value)">
+        <div class="srch-res" id="srchRes"></div>
+      </div>
+      <div class="pill"><span class="v" id="ct"></span> stations</div>
+      <div class="pill">EPA 24-hr: <span class="v">35 &mu;g/m&sup3;</span></div>
+      <div class="pill">Peak: <span class="v d">600 &mu;g/m&sup3;</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="leg">
+  <div class="leg-t">Risk Score</div>
+  <div class="leg-i" data-tier="red" onclick="togTier('red')"><div class="leg-c red"></div><div class="leg-s">8 &ndash; 10</div><div>Very High</div></div>
+  <div class="leg-i" data-tier="orange" onclick="togTier('orange')"><div class="leg-c orange"></div><div class="leg-s">6 &ndash; 7</div><div>High</div></div>
+  <div class="leg-i" data-tier="yellow" onclick="togTier('yellow')"><div class="leg-c yellow"></div><div class="leg-s">4 &ndash; 5</div><div>Moderate</div></div>
+  <div class="leg-i" data-tier="green" onclick="togTier('green')"><div class="leg-c green"></div><div class="leg-s">1 &ndash; 3</div><div>Low</div></div>
+  <div class="leg-epa">EPA 24-hr: <strong>35 &mu;g/m&sup3;</strong><br>Underground avg: <strong>142 &mu;g/m&sup3;</strong><br>Aboveground avg: <strong>29 &mu;g/m&sup3;</strong></div>
+</div>
+
+<div class="ip hide" id="ip"><button class="ip-x" onclick="closeP()">&times;</button><div id="ipc"></div></div>
+
+<div class="fbar">
+  <button class="fb2 act" onclick="filt('all',this)">All Stations</button>
+  <button class="fb2" onclick="filt('red',this)">Very High</button>
+  <button class="fb2" onclick="filt('orange',this)">High</button>
+  <button class="fb2" onclick="filt('river',this)">River Tunnel</button>
+  <button class="fb2" onclick="filt('measured',this)">Measured Data</button>
+</div>
+
+<div class="src">Azad et al. 2023 &middot; Luglio et al. 2022<br>Vilcassim et al. 2014 &middot; Azad et al. 2024</div>
+
+<script>
+// s = score, t = tier, p = pm25 display, pv = pm25 value, m = measured
+// l/d/r/a/v = loc/depth/river/activity/vent (0-2 each)
+// df = depth ft, rn = river note
+var S = [
+  // ========== AZAD 2023 TOP 20 (measured) ==========
+  {n:"181st Street",ln:"1",la:40.8493,lo:-73.9337,s:8,t:"red",p:"600 \u00b1 84",pv:600,m:1,l:2,d:2,r:0,a:2,v:2,df:"173 ft",rn:"Not near tunnel",nt:"Deepest in the system. Fort George Mine Tunnel, 1911 bedrock construction. Highest PM2.5 ever recorded. Serves Washington Heights."},
+  {n:"168th Street",ln:"1",la:40.8407,lo:-73.9397,s:8,t:"red",p:"557 \u00b1 70",pv:557,m:1,l:2,d:2,r:0,a:2,v:2,df:"~122 ft",rn:"Not near tunnel",nt:"Second most polluted. Same Fort George tunnel as 181st. No ventilation upgrade since 1911."},
+  {n:"Bowling Green",ln:"4 / 5",la:40.7044,lo:-74.0140,s:9,t:"red",p:"384 \u00b1 43",pv:384,m:1,l:2,d:1,r:2,a:2,v:2,df:"~45 ft",rn:"Adjacent \u2014 Joralemon St Tunnel",nt:"Highest risk score (9/10). River tunnel proximity is the dominant factor here."},
+  {n:"Broadway\u2013Lafayette",ln:"B / D / F / M",la:40.7254,lo:-73.9964,s:7,t:"orange",p:"367 \u00b1 75",pv:367,m:1,l:2,d:1,r:0,a:2,v:2,df:"~50 ft",rn:"Not adjacent",nt:"Major 4-line transfer hub. High PM2.5 from constant braking."},
+  {n:"High St \u2013 Brooklyn Bridge",ln:"A / C",la:40.6993,lo:-73.9906,s:9,t:"red",p:"360 \u00b1 132",pv:360,m:1,l:2,d:1,r:2,a:2,v:2,df:"~60 ft",rn:"Adjacent \u2014 Cranberry St Tunnel",nt:"Brooklyn-side river tunnel station. High variance (\u00b1132) = dramatic rush hour spikes."},
+  {n:"Borough Hall",ln:"4 / 5 / 2 / 3",la:40.6927,lo:-73.9900,s:9,t:"red",p:"311 \u00b1 41",pv:311,m:1,l:2,d:1,r:2,a:2,v:2,df:"~50 ft",rn:"Adjacent \u2014 Joralemon St Tunnel",nt:"Brooklyn-side of Joralemon tunnel. Express lines compound braking with tunnel trapping."},
+  {n:"Lafayette Avenue",ln:"C",la:40.6862,lo:-73.9747,s:7,t:"orange",p:"295 \u00b1 47",pv:295,m:1,l:2,d:1,r:1,a:1,v:2,df:"~40 ft",rn:"2 stops from Cranberry tunnel",nt:"Residual tunnel-effect particles drift from the nearby East River crossing."},
+  {n:"Fulton Street",ln:"A / C / J / Z / 2 / 3 / 4 / 5",la:40.7102,lo:-74.0066,s:8,t:"red",p:"290 \u00b1 108",pv:290,m:1,l:2,d:1,r:2,a:2,v:2,df:"~50 ft",rn:"Adjacent \u2014 multiple tunnels",nt:"8-line complex near multiple river tunnel portals. \u00b1108 variance = major rush hour spikes."},
+  {n:"WTC Cortlandt",ln:"1",la:40.7118,lo:-74.0120,s:6,t:"orange",p:"290 \u00b1 33",pv:290,m:1,l:2,d:1,r:0,a:1,v:0,df:"~50 ft",rn:"Not adjacent",nt:"Rebuilt post-9/11 with modern systems, still 290. Old tunnel infrastructure surrounding it wins."},
+  {n:"Bleecker Street",ln:"6",la:40.7259,lo:-73.9943,s:7,t:"orange",p:"282 \u00b1 20",pv:282,m:1,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Low variance (\u00b120) = consistently bad. The 6 carries ~575K daily riders."},
+  {n:"34th St \u2013 Herald Square",ln:"B / D / F / M / N / Q / R / W",la:40.7496,lo:-73.9877,s:7,t:"orange",p:"279 \u00b1 30",pv:279,m:1,l:2,d:1,r:0,a:2,v:2,df:"~40 ft",rn:"Not adjacent",nt:"8 lines converge. Constant braking events."},
+  {n:"2nd Avenue",ln:"F",la:40.7234,lo:-73.9899,s:7,t:"orange",p:"273 \u00b1 32",pv:273,m:1,l:2,d:1,r:1,a:1,v:2,df:"~40 ft",rn:"2 stops from East River (F)",nt:"F line had highest black carbon (16.9 \u00b5g/m\u00b3) in Vilcassim 2014."},
+  {n:"125th Street",ln:"4 / 5",la:40.8041,lo:-73.9375,s:7,t:"orange",p:"256 \u00b1 20",pv:256,m:1,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Harlem express stop. Serves communities with highest asthma rates in NYC."},
+  {n:"East Broadway",ln:"F",la:40.7139,lo:-73.9903,s:8,t:"red",p:"253 \u00b1 65",pv:253,m:1,l:2,d:1,r:2,a:1,v:2,df:"~45 ft",rn:"Adjacent \u2014 Rutgers St Tunnel (F)",nt:"F line river tunnel station. High variance from tunnel particle dynamics."},
+  {n:"Grand Central \u2013 42nd St",ln:"4 / 5 / 6 / 7 / S",la:40.7527,lo:-73.9772,s:5,t:"yellow",p:"253 \u00b1 23",pv:253,m:1,l:2,d:1,r:0,a:2,v:0,df:"~40 ft",rn:"Not adjacent",nt:"First station with AC (2000, Metro-North chiller). 253 WITH the AC running. Train every 90 sec overwhelms it."},
+  {n:"72nd Street",ln:"2 / 3",la:40.7785,lo:-73.9816,s:7,t:"orange",p:"252 \u00b1 25",pv:252,m:1,l:2,d:1,r:0,a:2,v:2,df:"~40 ft",rn:"Not adjacent",nt:"IRT Broadway express. Consistent PM2.5 from frequent express service."},
+  {n:"145th Street",ln:"1",la:40.8265,lo:-73.9504,s:7,t:"orange",p:"252 \u00b1 46",pv:252,m:1,l:2,d:1,r:0,a:1,v:2,df:"~30 ft",rn:"Not adjacent",nt:"Northern Manhattan 1 train. Elevated asthma area."},
+  {n:"York Street",ln:"F",la:40.7014,lo:-73.9865,s:8,t:"red",p:"246 \u00b1 41",pv:246,m:1,l:2,d:1,r:2,a:1,v:2,df:"~45 ft",rn:"Adjacent \u2014 Rutgers St Tunnel (Brooklyn side)",nt:"Brooklyn-side portal of F line East River tunnel. Luglio 2022 confirmed."},
+  {n:"Canal Street",ln:"6 / J / Z / N / Q / R / W",la:40.7187,lo:-73.9999,s:7,t:"orange",p:"246 \u00b1 29",pv:246,m:1,l:2,d:1,r:1,a:2,v:2,df:"~35 ft",rn:"Near Manhattan Bridge area",nt:"Major lower Manhattan junction. B/Q cross via Manhattan Bridge (open air, not tunnel) = natural control."},
+  {n:"14th St \u2013 Union Square",ln:"4 / 5 / 6 / L / N / Q / R",la:40.7349,lo:-73.9903,s:7,t:"orange",p:"240 \u00b1 31",pv:240,m:1,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"7 lines converge. Vilcassim 2014: BC 22.7 \u00b5g/m\u00b3 at 14th St (F) = highest BC in that study."},
+
+  // ========== RISK MATRIX STATIONS (not in top 20) ==========
+  {n:"Lexington Ave \u2013 63rd St",ln:"F / Q",la:40.7645,lo:-73.9660,s:9,t:"red",p:"205 \u00b1 54",pv:205,m:1,l:2,d:2,r:2,a:2,v:1,df:"140\u2013155 ft",rn:"Near 63rd St Tunnel",nt:"Second deepest complex (~155 ft lower level). Depth + tunnel proximity = extreme."},
+  {n:"West 4th St",ln:"A / C / E / B / D / F / M",la:40.7322,lo:-74.0001,s:7,t:"orange",p:"207 \u00b1 27",pv:207,m:1,l:2,d:1,r:0,a:2,v:2,df:"~50 ft",rn:"Not adjacent",nt:"7 lines, multi-level. Vilcassim 2014: BC 21.2 \u00b5g/m\u00b3 on lower F platform."},
+  {n:"Times Square \u2013 42nd St",ln:"1 / 2 / 3 / 7 / N / Q / R / W / S",la:40.7559,lo:-73.9870,s:7,t:"orange",p:"~200+ est.",pv:200,m:0,l:2,d:1,r:0,a:2,v:2,df:"~40 ft",rn:"Not adjacent",nt:"Busiest complex (~54.3M riders/yr). 9+ lines. Estimated from comparable hub data."},
+  {n:"42nd St \u2013 Bryant Park",ln:"B / D / F / M",la:40.7543,lo:-73.9843,s:7,t:"orange",p:"~130+ spike",pv:130,m:0,l:2,d:1,r:0,a:2,v:2,df:"~40 ft",rn:"Not adjacent",nt:"On-train measurement: sustained >130 on the M between Broadway-Lafayette and here."},
+  {n:"34th St \u2013 Hudson Yards",ln:"7",la:40.7553,lo:-74.0020,s:5,t:"yellow",p:"Not measured",pv:null,m:0,l:2,d:2,r:0,a:1,v:0,df:"125 ft",rn:"Not adjacent",nt:"Opened 2015, full HVAC (72\u201378\u00b0F year-round). Modern ventilation keeps score low despite 125 ft depth."},
+  {n:"Jackson Hts \u2013 Roosevelt Ave",ln:"E / F / M / R / 7",la:40.7465,lo:-73.8918,s:7,t:"orange",p:"Not in top-20",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Major Queens hub, 5 lines. One of the most transit-dependent neighborhoods in the city."},
+
+  // ========== RIVER TUNNEL STATIONS (Luglio 2022) ==========
+  {n:"Clark Street",ln:"2 / 3",la:40.6975,lo:-73.9932,s:8,t:"red",p:"Est. 280\u2013350",pv:315,m:0,l:2,d:2,r:2,a:2,v:2,df:"~90 ft",rn:"Adjacent \u2014 Clark St Tunnel",nt:"Deep station directly over the Clark St Tunnel. Luglio 2022 identified this as a high-PM2.5 corridor."},
+  {n:"Lexington Ave \u2013 53rd St",ln:"E / M",la:40.7575,lo:-73.9690,s:8,t:"red",p:"205 \u00b1 54",pv:205,m:1,l:2,d:1,r:2,a:2,v:1,df:"~50 ft",rn:"Adjacent \u2014 53rd St Tunnel",nt:"Manhattan-side portal for the 53rd St Tunnel under the East River."},
+  {n:"Lexington Ave \u2013 59th St",ln:"N / R / W",la:40.7628,lo:-73.9670,s:8,t:"red",p:"Est. 250\u2013320",pv:285,m:0,l:2,d:1,r:2,a:2,v:2,df:"~50 ft",rn:"Adjacent \u2014 60th St Tunnel",nt:"BMT 60th St Tunnel portal. IRT-era ventilation, no modern filtration."},
+  {n:"1st Avenue",ln:"L",la:40.7307,lo:-73.9817,s:7,t:"orange",p:"Est. 200\u2013280",pv:240,m:0,l:2,d:1,r:2,a:1,v:2,df:"~40 ft",rn:"Adjacent \u2014 14th St Tunnel (L)",nt:"Manhattan-side portal for L train's East River tunnel."},
+  {n:"Bedford Avenue",ln:"L",la:40.7172,lo:-73.9566,s:7,t:"orange",p:"Est. 200\u2013280",pv:240,m:0,l:2,d:1,r:2,a:1,v:2,df:"~35 ft",rn:"Adjacent \u2014 14th St Tunnel (Brooklyn)",nt:"Brooklyn-side L train tunnel portal. Williamsburg's busiest station."},
+  {n:"Whitehall St \u2013 South Ferry",ln:"R / W",la:40.7031,lo:-74.0129,s:8,t:"red",p:"Est. 270\u2013340",pv:305,m:0,l:2,d:1,r:2,a:1,v:2,df:"~40 ft",rn:"Adjacent \u2014 Montague St Tunnel",nt:"Manhattan-side portal of the Montague St Tunnel (R/W to Brooklyn)."},
+  {n:"Court Street",ln:"R",la:40.6941,lo:-73.9917,s:8,t:"red",p:"Est. 260\u2013330",pv:295,m:0,l:2,d:1,r:2,a:1,v:2,df:"~45 ft",rn:"Adjacent \u2014 Montague St Tunnel (Brooklyn)",nt:"Brooklyn-side portal of the Montague St Tunnel."},
+  {n:"21st St \u2013 Queensbridge",ln:"F",la:40.7543,lo:-73.9425,s:7,t:"orange",p:"Est. 220\u2013280",pv:250,m:0,l:2,d:1,r:2,a:1,v:1,df:"~50 ft",rn:"Adjacent \u2014 63rd St Tunnel (Queens)",nt:"Queens-side portal of the 63rd St Tunnel (F line)."},
+  {n:"Court Square",ln:"E / M / G / 7",la:40.7473,lo:-73.9457,s:7,t:"orange",p:"Est. 210\u2013270",pv:240,m:0,l:2,d:1,r:2,a:2,v:1,df:"~40 ft",rn:"Adjacent \u2014 53rd St Tunnel (Queens)",nt:"Queens-side portal of the 53rd St Tunnel. Major transfer point."},
+  {n:"Queensboro Plaza",ln:"N / W / 7",la:40.7509,lo:-73.9402,s:3,t:"green",p:"~30\u201340 est.",pv:35,m:0,l:0,d:0,r:1,a:2,v:0,df:"Elevated",rn:"Near 60th St Tunnel exit",nt:"Elevated station near tunnel exit. Open air helps, but proximity means some residual particles."},
+
+  // ========== ADDITIONAL MANHATTAN ==========
+  {n:"South Ferry",ln:"1",la:40.7019,lo:-74.0130,s:5,t:"yellow",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:0,df:"~40 ft",rn:"Not adjacent",nt:"Rebuilt 2009 with modern systems. Lower risk despite being underground."},
+  {n:"Chambers Street",ln:"1 / 2 / 3",la:40.7155,lo:-74.0094,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Major IRT junction in lower Manhattan. Old infrastructure, high traffic."},
+  {n:"Christopher St",ln:"1",la:40.7334,lo:-74.0027,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~30 ft",rn:"Not adjacent",nt:"Shallow IRT station. Pre-1930 ventilation."},
+  {n:"59th St \u2013 Columbus Circle",ln:"A / B / C / D / 1",la:40.7681,lo:-73.9819,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~45 ft",rn:"Not adjacent",nt:"Major 5-line hub. IND and IRT converge."},
+  {n:"96th Street",ln:"1 / 2 / 3",la:40.7937,lo:-73.9723,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Upper West Side express stop. IRT, high traffic."},
+  {n:"175th Street",ln:"A",la:40.8474,lo:-73.9397,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:2,r:0,a:1,v:1,df:"~140 ft",rn:"Not adjacent",nt:"Deep Washington Heights station. IND era (1932) with partial fan systems."},
+  {n:"191st Street",ln:"1",la:40.8553,lo:-73.9293,s:7,t:"orange",p:"Est. 350\u2013500",pv:425,m:0,l:2,d:2,r:0,a:1,v:2,df:"~180 ft",rn:"Not adjacent",nt:"Often cited as deepest in NYC (173\u2013180 ft). Elevator access only. Same IRT complex as 181st/168th."},
+  {n:"Brooklyn Bridge \u2013 City Hall",ln:"4 / 5 / 6",la:40.7132,lo:-74.0040,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Near terminus of the 6 train. Major hub with old IRT ventilation."},
+  {n:"34th St \u2013 Penn Station",ln:"A / C / E",la:40.7524,lo:-73.9930,s:7,t:"orange",p:"Est. 230\u2013280",pv:255,m:0,l:2,d:1,r:0,a:2,v:2,df:"~40 ft",rn:"Not adjacent",nt:"Major IND hub beneath Penn Station. Heavy A/C/E traffic."},
+  {n:"Wall Street",ln:"4 / 5",la:40.7072,lo:-74.0116,s:8,t:"red",p:"Est. 280\u2013360",pv:320,m:0,l:2,d:1,r:2,a:2,v:2,df:"~40 ft",rn:"Near Joralemon tunnel",nt:"One stop from Bowling Green on the river tunnel corridor. Residual tunnel particles."},
+  {n:"Astor Place",ln:"6",la:40.7304,lo:-73.9910,s:7,t:"orange",p:"BC: 20.9",pv:260,m:1,l:2,d:1,r:0,a:1,v:2,df:"~30 ft",rn:"Not adjacent",nt:"Vilcassim 2014: BC 20.9 \u00b5g/m\u00b3 (third highest in that study)."},
+  {n:"23rd Street",ln:"E",la:40.7459,lo:-73.9986,s:6,t:"orange",p:"BC: 5.7",pv:null,m:1,l:2,d:1,r:0,a:1,v:1,df:"~30 ft",rn:"Not adjacent",nt:"Vilcassim 2014: lowest underground BC at 5.7 \u00b5g/m\u00b3. Interesting outlier."},
+  {n:"8th St \u2013 NYU",ln:"N / R / W",la:40.7305,lo:-73.9925,s:7,t:"orange",p:"BC: 7.5",pv:null,m:1,l:2,d:1,r:0,a:1,v:2,df:"~30 ft",rn:"Not adjacent",nt:"Vilcassim 2014: moderate BC. BMT, pre-1930 ventilation."},
+  {n:"Roosevelt Island",ln:"F",la:40.7590,lo:-73.9532,s:7,t:"orange",p:"Est. 220\u2013280",pv:250,m:0,l:2,d:2,r:1,a:1,v:1,df:"~100 ft",rn:"Between 63rd St Tunnel portals",nt:"Deep, sitting between Manhattan and Queens portals of the 63rd St Tunnel."},
+  {n:"47\u201350 Sts \u2013 Rockefeller Ctr",ln:"B / D / F / M",la:40.7586,lo:-73.9814,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:1,df:"~40 ft",rn:"Not adjacent",nt:"IND 6th Ave line. High traffic Midtown station."},
+  {n:"57th St \u2013 7th Ave",ln:"N / Q / R / W",la:40.7648,lo:-73.9806,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~40 ft",rn:"Not adjacent",nt:"BMT Broadway line. Pre-1930 ventilation with heavy Midtown traffic."},
+  {n:"86th Street",ln:"4 / 5 / 6",la:40.7795,lo:-73.9555,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Major UES express stop. High ridership on the Lexington corridor."},
+
+  // ========== BROOKLYN ==========
+  {n:"Atlantic Ave \u2013 Barclays",ln:"2 / 3 / 4 / 5 / B / D / N / Q / R",la:40.6845,lo:-73.9773,s:8,t:"red",p:"Est. 260\u2013330",pv:295,m:0,l:2,d:1,r:1,a:2,v:2,df:"~50 ft",rn:"Near multiple tunnel portals",nt:"Brooklyn's largest hub, 9 lines. Close to Clark St and Joralemon tunnel portals."},
+  {n:"Jay St \u2013 MetroTech",ln:"A / C / F / R",la:40.6923,lo:-73.9872,s:7,t:"orange",p:"Est. 240\u2013300",pv:270,m:0,l:2,d:1,r:1,a:2,v:2,df:"~40 ft",rn:"Near Cranberry St Tunnel",nt:"Downtown Brooklyn hub. Gateway for outer-borough commuters heading through tunnel corridors."},
+  {n:"DeKalb Avenue",ln:"B / D / N / Q / R",la:40.6907,lo:-73.9818,s:7,t:"orange",p:"Est. 230\u2013290",pv:260,m:0,l:2,d:1,r:1,a:2,v:2,df:"~40 ft",rn:"Near Manhattan Bridge",nt:"B/Q cross via Manhattan Bridge (open air, not a tunnel) = natural control showing lower PM2.5."},
+  {n:"Nevins Street",ln:"2 / 3 / 4 / 5",la:40.6884,lo:-73.9803,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:1,a:2,v:2,df:"~40 ft",rn:"2 stops from Clark tunnel",nt:"Near the Clark St tunnel corridor. Multiple express lines."},
+  {n:"Hoyt\u2013Schermerhorn",ln:"A / C / G",la:40.6886,lo:-73.9851,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:1,a:2,v:1,df:"~40 ft",rn:"Near Cranberry tunnel",nt:"IND junction, close to river tunnel portals."},
+  {n:"Crown Hts \u2013 Utica Ave",ln:"3 / 4",la:40.6688,lo:-73.9328,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Eastern Brooklyn express terminal. Serves transit-dependent Central Brooklyn communities."},
+  {n:"Eastern Pkwy \u2013 Brooklyn Museum",ln:"2 / 3",la:40.6718,lo:-73.9642,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"IRT eastern parkway line. Express service through Central Brooklyn."},
+  {n:"Flatbush Ave \u2013 Brooklyn College",ln:"2 / 5",la:40.6328,lo:-73.9476,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Terminal of the 2/5. Riders here have some of the longest underground commutes to Midtown."},
+  {n:"Bay Ridge \u2013 95th St",ln:"R",la:40.6163,lo:-74.0310,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Terminal of the R in southern Brooklyn. Long underground commute to Manhattan."},
+
+  // ========== QUEENS ==========
+  {n:"Steinway Street",ln:"M / R",la:40.7569,lo:-73.9209,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:1,a:1,v:1,df:"~40 ft",rn:"Near 60th St Tunnel exit",nt:"Queens side of the BMT 60th St Tunnel corridor."},
+  {n:"36th Street",ln:"M / R",la:40.7520,lo:-73.9283,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:1,a:1,v:1,df:"~35 ft",rn:"Near 60th St Tunnel",nt:"On the 60th St Tunnel corridor in Queens."},
+  {n:"Jamaica \u2013 179th St",ln:"F",la:40.7127,lo:-73.7838,s:3,t:"green",p:"~25\u201335 est.",pv:30,m:0,l:0,d:0,r:0,a:1,v:1,df:"Above/partial",rn:"N/A",nt:"Outer Queens terminal. Partially aboveground, far from tunnels."},
+
+  // ========== BRONX ==========
+  {n:"149th St \u2013 Grand Concourse",ln:"2 / 4 / 5",la:40.8184,lo:-73.9275,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~40 ft",rn:"Not adjacent",nt:"Major Bronx transfer hub. Express lines serving the borough with NYC's highest asthma rate."},
+  {n:"161st St \u2013 Yankee Stadium",ln:"B / D / 4",la:40.8280,lo:-73.9258,s:4,t:"yellow",p:"Not measured",pv:null,m:0,l:1,d:0,r:0,a:2,v:1,df:"Elevated/partial",rn:"Not adjacent",nt:"Partially elevated. Mix of IND and IRT. Near Yankee Stadium."},
+  {n:"Burnside Avenue",ln:"4",la:40.8535,lo:-73.9076,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~35 ft",rn:"Not adjacent",nt:"IRT Jerome Ave line. Underground, old ventilation."},
+  {n:"Fordham Road",ln:"4",la:40.8625,lo:-73.9011,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~30 ft",rn:"Not adjacent",nt:"Major Bronx commercial corridor stop. IRT, pre-1930 systems."},
+  {n:"E 180th Street",ln:"2 / 5",la:40.8418,lo:-73.8735,s:3,t:"green",p:"~25\u201335 est.",pv:30,m:0,l:0,d:0,r:0,a:1,v:1,df:"Above/partial",rn:"N/A",nt:"Partially elevated Bronx station."},
+  {n:"3rd Ave \u2013 138th St",ln:"6",la:40.8107,lo:-73.9262,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~30 ft",rn:"Not adjacent",nt:"South Bronx. Mott Haven area, near Cross Bronx Expressway. Community already overburdened."},
+
+  // ========== ABOVEGROUND CONTROLS ==========
+  {n:"Forest Hills \u2013 71st Ave",ln:"E / F / M / R",la:40.7210,lo:-73.8444,s:3,t:"green",p:"~29",pv:29,m:1,l:0,d:0,r:0,a:2,v:1,df:"Aboveground",rn:"N/A",nt:"Aboveground Queens station. ~29 \u00b5g/m\u00b3, near outdoor ambient."},
+  {n:"Smith \u2013 9th Streets",ln:"F / G",la:40.6733,lo:-73.9960,s:2,t:"green",p:"~29",pv:29,m:1,l:0,d:0,r:0,a:1,v:1,df:"Elevated (88 ft above)",rn:"N/A",nt:"Highest elevated station in the system, 88 ft above street. PM2.5 at outdoor ambient."},
+  {n:"Astoria \u2013 Ditmars Blvd",ln:"N / W",la:40.7750,lo:-73.9120,s:2,t:"green",p:"~25\u201330",pv:28,m:0,l:0,d:0,r:0,a:1,v:1,df:"Elevated",rn:"N/A",nt:"Elevated terminal in Astoria. Open air, natural wind dispersal."},
+  {n:"Pelham Bay Park",ln:"6",la:40.8525,lo:-73.8282,s:1,t:"green",p:"~25\u201330",pv:27,m:0,l:0,d:0,r:0,a:0,v:1,df:"Elevated",rn:"N/A",nt:"Terminal of 6 train in the Bronx. Elevated, local-only."},
+  {n:"Coney Island \u2013 Stillwell Ave",ln:"D / F / N / Q",la:40.5771,lo:-73.9814,s:2,t:"green",p:"~25\u201330",pv:28,m:0,l:0,d:0,r:0,a:1,v:0,df:"Aboveground",rn:"N/A",nt:"Terminal complex in southern Brooklyn. Open-air, rebuilt 2004."},
+  {n:"Flushing \u2013 Main St",ln:"7",la:40.7596,lo:-73.8300,s:2,t:"green",p:"~25\u201330",pv:28,m:0,l:0,d:0,r:0,a:1,v:1,df:"Elevated",rn:"N/A",nt:"Terminal of the 7 in Flushing. Elevated, open air."},
+  {n:"Mets \u2013 Willets Point",ln:"7",la:40.7546,lo:-73.8456,s:1,t:"green",p:"~25\u201330",pv:27,m:0,l:0,d:0,r:0,a:0,v:1,df:"Elevated",rn:"N/A",nt:"Elevated, very low traffic outside game days."},
+  {n:"Marcy Avenue",ln:"J / M / Z",la:40.7083,lo:-73.9579,s:2,t:"green",p:"~25\u201330",pv:28,m:0,l:0,d:0,r:0,a:1,v:1,df:"Elevated",rn:"N/A",nt:"Elevated Williamsburg station on the J/M/Z. Open air."},
+  {n:"Broadway Junction",ln:"A / C / J / Z / L",la:40.6783,lo:-73.9053,s:3,t:"green",p:"~30\u201340",pv:35,m:0,l:0,d:0,r:0,a:2,v:1,df:"Elevated/partial",rn:"N/A",nt:"Major East Brooklyn junction. Mostly elevated, 5 lines."},
+  {n:"Woodlawn",ln:"4",la:40.8860,lo:-73.8789,s:1,t:"green",p:"~25\u201330",pv:27,m:0,l:0,d:0,r:0,a:0,v:1,df:"Aboveground",rn:"N/A",nt:"Northern terminal of the 4 in the Bronx. Aboveground."},
+  {n:"Wakefield \u2013 241st St",ln:"2",la:40.9032,lo:-73.8507,s:1,t:"green",p:"~25\u201330",pv:27,m:0,l:0,d:0,r:0,a:0,v:1,df:"Elevated",rn:"N/A",nt:"Northern terminal of the 2. Elevated, low traffic."},
+  {n:"New Lots Avenue",ln:"3 / 4",la:40.6584,lo:-73.8843,s:2,t:"green",p:"~25\u201335",pv:30,m:0,l:0,d:0,r:0,a:1,v:1,df:"Elevated",rn:"N/A",nt:"Eastern Brooklyn elevated terminal."},
+  {n:"Canarsie \u2013 Rockaway Pkwy",ln:"L",la:40.6461,lo:-73.9015,s:1,t:"green",p:"~25\u201330",pv:27,m:0,l:0,d:0,r:0,a:0,v:1,df:"Elevated",rn:"N/A",nt:"L train terminal. Elevated, open air, low frequency."},
+
+  // ========== MORE MANHATTAN ==========
+  {n:"Rector Street",ln:"1",la:40.7073,lo:-74.0131,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Lower Manhattan IRT. Near the Financial District cluster of high-PM stations."},
+  {n:"50th Street",ln:"1",la:40.7619,lo:-73.9840,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~30 ft",rn:"Not adjacent",nt:"Midtown IRT local stop."},
+  {n:"66th St \u2013 Lincoln Ctr",ln:"1",la:40.7735,lo:-73.9814,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~30 ft",rn:"Not adjacent",nt:"Upper West Side IRT local."},
+  {n:"110th Street",ln:"2 / 3",la:40.7996,lo:-73.9662,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Central Harlem. Express service, IRT ventilation."},
+  {n:"116th Street",ln:"2 / 3",la:40.8029,lo:-73.9546,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"East Harlem express stop. High asthma burden neighborhood."},
+  {n:"135th Street",ln:"2 / 3",la:40.8142,lo:-73.9406,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Harlem IRT express. Serves community with elevated asthma rates."},
+  {n:"Dyckman Street",ln:"1",la:40.8605,lo:-73.9254,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~30 ft",rn:"Not adjacent",nt:"Inwood IRT local. Washington Heights/Inwood community."},
+  {n:"Delancey St \u2013 Essex St",ln:"F / J / M / Z",la:40.7187,lo:-73.9884,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:1,a:2,v:2,df:"~35 ft",rn:"Near Williamsburg Bridge area",nt:"Major Lower East Side junction. 4 lines converge underground."},
+  {n:"Spring Street",ln:"6",la:40.7223,lo:-73.9972,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~30 ft",rn:"Not adjacent",nt:"SoHo IRT local. Same Lexington line as Bleecker (282) and Canal (246)."},
+  {n:"33rd Street",ln:"6",la:40.7460,lo:-73.9826,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~30 ft",rn:"Not adjacent",nt:"Midtown IRT. High ridership Lexington corridor."},
+
+  // ========== MORE BROOKLYN ==========
+  {n:"Bergen Street",ln:"F / G",la:40.6861,lo:-73.9751,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:1,df:"~35 ft",rn:"Not adjacent",nt:"Boerum Hill. IND era, partial fan systems."},
+  {n:"Church Avenue",ln:"2 / 5 / B / Q",la:40.6509,lo:-73.9630,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~30 ft",rn:"Not adjacent",nt:"Flatbush junction with both IRT and Brighton lines."},
+  {n:"Prospect Park",ln:"B / Q / S",la:40.6616,lo:-73.9621,s:5,t:"yellow",p:"Not measured",pv:null,m:0,l:1,d:0,r:0,a:2,v:1,df:"Open cut",rn:"Not adjacent",nt:"Open cut station. Partially exposed to outdoor air which helps dispersal."},
+  {n:"Franklin Avenue",ln:"2 / 3 / 4 / 5 / S",la:40.6707,lo:-73.9580,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:2,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Central Brooklyn transfer hub. IRT Eastern Parkway line."},
+  {n:"Nostrand Avenue",ln:"3",la:40.6699,lo:-73.9504,s:7,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~35 ft",rn:"Not adjacent",nt:"Crown Heights IRT. Serves transit-dependent community."},
+  {n:"4th Ave \u2013 9th St",ln:"F / G / R",la:40.6707,lo:-73.9900,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:1,df:"~35 ft",rn:"Not adjacent",nt:"Park Slope junction. IND era with partial ventilation."},
+  {n:"Brighton Beach",ln:"B / Q",la:40.5776,lo:-73.9614,s:2,t:"green",p:"~25\u201330",pv:28,m:0,l:0,d:0,r:0,a:1,v:1,df:"Elevated",rn:"N/A",nt:"Elevated seaside station. Open air, ocean breeze helps dispersal."},
+  {n:"Kings Highway",ln:"B / Q",la:40.6033,lo:-73.9573,s:3,t:"green",p:"~25\u201335",pv:30,m:0,l:0,d:0,r:0,a:1,v:1,df:"Open cut/partial",rn:"N/A",nt:"Open cut station in southern Brooklyn."},
+
+  // ========== MORE QUEENS ==========
+  {n:"Queens Plaza",ln:"E / M / R",la:40.7489,lo:-73.9373,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:1,a:2,v:1,df:"~40 ft",rn:"Near 53rd/60th tunnels",nt:"Underground Queens hub near multiple tunnel exit corridors."},
+  {n:"Woodhaven Blvd",ln:"J / Z",la:40.6933,lo:-73.8527,s:2,t:"green",p:"~25\u201330",pv:28,m:0,l:0,d:0,r:0,a:1,v:1,df:"Elevated",rn:"N/A",nt:"Elevated Jamaica line in Woodhaven."},
+  {n:"74th St \u2013 Broadway",ln:"7",la:40.7468,lo:-73.8916,s:4,t:"yellow",p:"Not measured",pv:null,m:0,l:1,d:0,r:0,a:1,v:1,df:"Partially enclosed",rn:"Not adjacent",nt:"Jackson Heights. 7 train transitions from underground to elevated nearby."},
+  {n:"Vernon Blvd \u2013 Jackson Ave",ln:"7",la:40.7426,lo:-73.9535,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:1,a:1,v:1,df:"~40 ft",rn:"Near Steinway Tunnel",nt:"Long Island City underground stop near the Steinway Tunnel (7 train East River crossing)."},
+  {n:"Hunters Point Avenue",ln:"7",la:40.7424,lo:-73.9489,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:1,a:1,v:1,df:"~35 ft",rn:"Near Steinway Tunnel",nt:"Queens side of the Steinway Tunnel corridor."},
+
+  // ========== MORE BRONX ==========
+  {n:"Kingsbridge Road",ln:"4",la:40.8671,lo:-73.8973,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~30 ft",rn:"Not adjacent",nt:"IRT Jerome Ave line in the Bronx. Pre-1930 ventilation."},
+  {n:"170th Street",ln:"4",la:40.8401,lo:-73.9178,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~30 ft",rn:"Not adjacent",nt:"South Bronx IRT. Serves community with high environmental burden."},
+  {n:"Prospect Avenue",ln:"2 / 5",la:40.8196,lo:-73.9017,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~25 ft",rn:"Not adjacent",nt:"South Bronx near Longwood. Transit-dependent neighborhood."},
+  {n:"Hunts Point Avenue",ln:"6",la:40.8206,lo:-73.8907,s:6,t:"orange",p:"Not measured",pv:null,m:0,l:2,d:1,r:0,a:1,v:2,df:"~25 ft",rn:"Not adjacent",nt:"Hunts Point, South Bronx. Among the highest-asthma areas in the city. IRT with no upgrades."},
+  {n:"Intervale Avenue",ln:"2 / 5",la:40.8221,lo:-73.8966,s:4,t:"yellow",p:"Not measured",pv:null,m:0,l:0,d:0,r:0,a:1,v:2,df:"Elevated",rn:"Not adjacent",nt:"Elevated in the South Bronx. Open air helps but old IRT infrastructure."},
+  {n:"Simpson Street",ln:"2 / 5",la:40.8240,lo:-73.8931,s:4,t:"yellow",p:"Not measured",pv:null,m:0,l:0,d:0,r:0,a:1,v:2,df:"Elevated",rn:"Not adjacent",nt:"Elevated Bronx station. Open air reduces PM2.5 substantially."},
+  {n:"Westchester Sq \u2013 E Tremont",ln:"6",la:40.8394,lo:-73.8431,s:3,t:"green",p:"~25\u201335",pv:30,m:0,l:0,d:0,r:0,a:0,v:1,df:"Elevated",rn:"N/A",nt:"Elevated 6 train in the eastern Bronx."}
+];
+
+document.getElementById('ct').textContent = S.length;
+
+var map = L.map('map', {center:[40.735,-73.96],zoom:12,zoomControl:false,attributionControl:false});
+L.control.zoom({position:'topright'}).addTo(map);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:18,subdomains:'abcd'}).addTo(map);
+L.control.attribution({position:'bottomleft',prefix:false}).addAttribution('\u00a9 <a href="https://carto.com/" style="color:#4a7aaa">CARTO</a> \u00a9 <a href="https://www.openstreetmap.org/" style="color:#4a7aaa">OSM</a>').addTo(map);
+
+var tierStyle = {
+  red:{fill:'#ee352e',sz:18,cls:'tr'},
+  orange:{fill:'#ff6319',sz:14,cls:'to'},
+  yellow:{fill:'#fccc0a',sz:12,cls:''},
+  green:{fill:'#00933c',sz:11,cls:''}
+};
+
+var tierLabel = {red:'VERY HIGH RISK',orange:'HIGH RISK',yellow:'MODERATE RISK',green:'LOW RISK'};
+var fNames = ['Location','Depth','River Tunnel','Train Activity','Ventilation Era'];
+var fDesc = [
+  ['Aboveground','Partial underground','Fully underground'],
+  ['<30 ft','30\u201380 ft','>80 ft deep'],
+  ['3+ stops away','2 stops away','Adjacent to tunnel'],
+  ['Local <6 tph','Mixed 6\u201310 tph','Express hub >10 tph'],
+  ['Post-1990 modern','IND (1930s\u201360s)','IRT/BMT pre-1930']
+];
+
+var markers = [];
+
+S.forEach(function(s) {
+  var ts = tierStyle[s.t];
+  var icon = L.divIcon({
+    className:'',
+    html:'<div class="md '+ts.cls+'" style="width:'+ts.sz+'px;height:'+ts.sz+'px;background:'+ts.fill+'"></div>',
+    iconSize:[ts.sz,ts.sz],
+    iconAnchor:[ts.sz/2,ts.sz/2]
+  });
+
+  var mk = L.marker([s.la,s.lo],{icon:icon});
+  mk.bindPopup('<div class="pn">'+s.n+'</div><div class="pm">'+s.ln+' \u2502 '+s.s+'/10</div><div class="ph">Click for breakdown</div>',{closeButton:false,offset:[0,-4]});
+  mk.on('click',function(){openP(s)});
+  mk.on('mouseover',function(){this.openPopup()});
+  mk.on('mouseout',function(){this.closePopup()});
+  mk.sd = s;
+  mk.addTo(map);
+  markers.push(mk);
+});
+
+function openP(s) {
+  var sc = [s.l,s.d,s.r,s.a,s.v];
+  var pmBlock = '';
+  if (s.pv) {
+    pmBlock = '<div class="ip-pm"><span class="pl">'+(s.m?'Measured':'Estimated')+' PM2.5</span><span class="pv">'+s.p+' \u00b5g/m\u00b3</span></div>';
+    if (s.pv > 35) pmBlock += '<div class="ip-em">\u00a0\u00a0'+(s.pv/35).toFixed(1)+'\u00d7 EPA 24-hr standard</div>';
+  } else {
+    pmBlock = '<div class="ip-pm"><span class="pl">PM2.5</span><span class="pv" style="color:var(--t3)">'+(s.p||'Not measured')+'</span></div>';
+  }
+
+  document.getElementById('ipc').innerHTML =
+    '<div class="ip-name">'+s.n+'</div><div class="ip-lines">'+s.ln+'</div>'+
+    '<div class="ip-sb '+s.t+'"><div class="ip-sn '+s.t+'">'+s.s+'<span style="font-size:18px;opacity:.5">/10</span></div>'+
+    '<div class="ip-sl">Risk Score<strong>'+tierLabel[s.t]+'</strong></div></div>'+
+    pmBlock+
+    '<div class="ip-ft">Factor Breakdown</div>'+
+    sc.map(function(v,i){
+      return '<div class="ip-fr"><div class="ip-fn">'+fNames[i]+'</div>'+
+        '<div class="ip-fd">'+(i===1?s.df:i===2?s.rn:fDesc[i][v])+'</div>'+
+        '<div class="fb s'+v+'">'+v+'</div></div>';
+    }).join('')+
+    '<div class="ip-note">'+s.nt+'</div>';
+
+  document.getElementById('ip').classList.remove('hide');
+}
+
+function closeP(){document.getElementById('ip').classList.add('hide')}
+
+var hidden = {};
+function filt(f,btn) {
+  document.querySelectorAll('.fb2').forEach(function(b){b.classList.remove('act')});
+  btn.classList.add('act');
+  window._f = f;
+  apply();
+}
+
+function togTier(t) {
+  hidden[t] = !hidden[t];
+  document.querySelectorAll('.leg-i').forEach(function(el){el.classList.toggle('dim',!!hidden[el.dataset.tier])});
+  apply();
+}
+
+function apply() {
+  var f = window._f || 'all';
+  markers.forEach(function(mk){
+    var s = mk.sd, show = !hidden[s.t];
+    if (f==='red' && s.t!=='red') show = false;
+    if (f==='orange' && s.t!=='orange') show = false;
+    if (f==='river' && s.r<2) show = false;
+    if (f==='measured' && !s.m) show = false;
+    show ? (map.hasLayer(mk)||mk.addTo(map)) : (map.hasLayer(mk)&&map.removeLayer(mk));
+  });
+}
+
+map.on('click',function(e){
+  if(!e.originalEvent.target.closest('.md'))closeP();
+  document.getElementById('srchRes').classList.remove('show');
+});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){closeP();document.getElementById('srchRes').classList.remove('show')}});
+
+function doSearch(q) {
+  var box = document.getElementById('srchRes');
+  if (!q || q.length < 1) { box.classList.remove('show'); return; }
+  var low = q.toLowerCase();
+  var hits = S.filter(function(s){ return s.n.toLowerCase().indexOf(low) > -1 || s.ln.toLowerCase().indexOf(low) > -1; }).slice(0, 8);
+  if (!hits.length) { box.innerHTML = '<div class="srch-opt" style="color:var(--t3)">No results</div>'; box.classList.add('show'); return; }
+  box.innerHTML = hits.map(function(h, i){
+    return '<div class="srch-opt" onclick="pickStation('+S.indexOf(h)+')">'+h.n+' <span class="so-ln">'+h.ln+' \u2502 '+h.s+'/10</span></div>';
+  }).join('');
+  box.classList.add('show');
+}
+
+function pickStation(idx) {
+  var s = S[idx];
+  map.setView([s.la, s.lo], 15);
+  openP(s);
+  document.getElementById('srchIn').value = s.n;
+  document.getElementById('srchRes').classList.remove('show');
+}
+
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('.srch')) document.getElementById('srchRes').classList.remove('show');
+});
+</script>
+</body>
+</html>
